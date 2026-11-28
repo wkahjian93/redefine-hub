@@ -38,7 +38,7 @@
 <header>
   <div class="brand">REDEFINE</div>
   <h1>REDEFINE Apps</h1>
-  <div class="sub" id="hello">Sign in once. 一次登入，all apps 所有应用。</div>
+  <div class="sub" id="hello">Same phone + email + PIN for every app. 所有应用同一个登入。</div>
 </header>
 
 <main>
@@ -116,10 +116,15 @@
     ['signin', 'setpin', 'apps'].forEach(function (s) { $(s).classList.toggle('hide', s !== id); });
   }
 
+  // "WONG KAH JIAN" -> "Wong Kah Jian"; a name typed with care stays as it is
+  function nice(v) {
+    v = String(v || '').replace(/\s+/g, ' ').trim();
+    return v && v === v.toUpperCase() ? v.toLowerCase().replace(/(^|[\s\-'(\/])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }) : v;
+  }
   function signedIn(agent) {
     store(AGENT, agent && agent.name || '');
-    $('who').textContent = 'Signed in as ' + (agent && agent.name || '');
-    $('hello').textContent = 'Hi ' + (agent && agent.name || '') + ' 你好';
+    $('who').textContent = 'Signed in as ' + nice(agent && agent.name);
+    $('hello').textContent = 'Hi ' + nice(agent && agent.name) + ' 你好';
     renderTiles();
     showOnly('apps');
   }
