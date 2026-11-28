@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B2A4A">
+<title>REDEFINE Apps</title>
+<style>
+  :root { --navy:#1B2A4A; --coral:#E8685B; --sun:#F5B841; --bg:#F4F5F9; --card:#fff; --line:#E3E6EE; --mute:#5B6478; --bad:#B42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif; background:var(--bg); color:var(--navy); min-height:100vh; }
+  header { background:var(--navy); color:#fff; padding:22px 18px 18px; }
+  header .brand { letter-spacing:.25em; font-size:12px; opacity:.85; font-weight:700; }
+  header h1 { margin:6px 0 2px; font-size:26px; }
+  header .sub { color:var(--sun); font-weight:600; font-size:15px; }
+  html, body { width:100%; overflow-x:hidden; }
+  main { width:100%; padding:16px; max-width:640px; margin:0 auto; }
+  section, .card, .tile { width:100%; min-width:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:14px; }
+  h2 { margin:0 0 6px; font-size:19px; }
+  p { margin:6px 0; line-height:1.4; }
+  .mute { color:var(--mute); font-size:14px; }
+  label { display:block; font-weight:600; font-size:14px; margin:12px 0 4px; }
+  input { width:100%; font:inherit; font-size:17px; padding:12px 12px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--navy); }
+  button { font:inherit; font-size:17px; padding:13px 16px; border-radius:12px; border:0; background:var(--navy); color:#fff; cursor:pointer; width:100%; margin-top:14px; }
+  button.alt { background:transparent; color:var(--navy); border:1px solid var(--line); width:auto; font-size:15px; padding:9px 14px; margin-top:0; }
+  button:disabled { opacity:.5; }
+  .err { color:var(--bad); font-size:15px; min-height:20px; margin:8px 0 0; }
+  .hide { display:none !important; }
+  .tile { display:flex; gap:14px; align-items:center; text-decoration:none; color:var(--navy); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px; }
+  .tile .dot { width:44px; height:44px; border-radius:12px; background:var(--navy); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; flex:0 0 auto; }
+  .tile b { display:block; font-size:17px; }
+  .tile span { color:var(--mute); font-size:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">REDEFINE</div>
+  <h1>REDEFINE Apps</h1>
+  <div class="sub" id="hello">Sign in once. 一次登入，all apps 所有应用。</div>
+</header>
+
+<main>
+  <!-- Step A: sign-in with phone + email + code/PIN -->
+  <section id="signin" class="card hide">
+    <h2>Sign in 登入</h2>
+    <p class="mute">Phone, email, and your PIN. First time: the one-time code from your leader.</p>
+    <p class="mute">第一次：用领导给的一次性验证码。之后用你的 PIN。</p>
+    <label for="phone">Phone 电话</label>
+    <input id="phone" inputmode="tel" autocomplete="tel" placeholder="e.g. 019-4783328">
+    <label for="email">Email 电邮</label>
+    <input id="email" inputmode="email" autocomplete="email" placeholder="your email">
+    <label for="secret">PIN or one-time code 密码或验证码</label>
+    <input id="secret" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits">
+    <button id="btnSignIn">Sign in 登入</button>
+    <p class="err" id="signErr"></p>
+    <p class="mute">Forgot your PIN? Do not make a new account. Ask your leader for a new code. 忘记 PIN？不要再开新账号，向领导要新验证码。</p>
+  </section>
+
+  <!-- Step B: first sign-in, choose own PIN -->
+  <section id="setpin" class="card hide">
+    <h2>Choose your own 6-digit PIN 设定你的 PIN</h2>
+    <p class="mute">Only you should know it. Avoid 111111, 123456, 112233. 只有你知道。避免 111111、123456、112233。</p>
+    <label for="pin1">New PIN 新 PIN</label>
+    <input id="pin1" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <label for="pin2">Type it again 再输入一次</label>
+    <input id="pin2" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <button id="btnSetPin">Save PIN and continue 保存并继续</button>
+    <p class="err" id="pinErr"></p>
+  </section>
+
+  <!-- Step C: signed in, show apps -->
+  <section id="apps" class="hide">
+    <div class="row">
+      <span class="mute" id="who"></span>
+      <button class="alt" id="btnSignOut">Sign out 退出</button>
+    </div>
+    <div id="tiles"></div>
+    <p class="mute">Stay signed in on this phone. Only tap Sign out to leave. 手机会保持登录，只有按 Sign out 才退出。</p>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var TOKEN = 'rl.token', AGENT = 'rl.agent';
+  var cfg = window.RL_CONFIG;
+  var pendingSecret = null; // kept only in memory while choosing a PIN
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+  function post(path, data, token) {
+    var headers = { 'content-type': 'application/json' };
+    if (token) headers.authorization = 'Bearer ' + token;
+    return fetch(cfg.loginApi + path, { method: 'POST', headers: headers, body: JSON.stringify(data || {}) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'bad_response' }; }); })
+      .catch(function () { return { ok: false, error: 'offline' }; });
+  }
+
+  var MSG = {
+    no_match: 'Phone, email or PIN is not right. Check and try again. 资料不对，请再试一次。',
+    wrong: 'Wrong PIN or code. 密码或验证码不对。',
+    code_expired: 'This code has expired. Ask your leader for a new code. 验证码已过期，请向领导要新的。',
+    locked: 'Too many tries. Wait a few minutes and try again. 试太多次了，请等几分钟。',
+    pin_format: 'PIN must be 6 digits. PIN 必须是 6 位数。',
+    pin_too_simple: 'That PIN is too easy to guess. Choose another. 这个 PIN 太容易猜，请换一个。',
+    offline: 'No connection. Check your internet. 没有网络，请检查连接。',
+    signed_out: 'Please sign in again. 请重新登入。'
+  };
+
+  function showOnly(id) {
+    ['signin', 'setpin', 'apps'].forEach(function (s) { $(s).classList.toggle('hide', s !== id); });
+  }
+
+  function signedIn(agent) {
+    store(AGENT, agent && agent.name || '');
+    $('who').textContent = 'Signed in as ' + (agent && agent.name || '');
+    $('hello').textContent = 'Hi ' + (agent && agent.name || '') + ' 你好';
+    renderTiles();
+    showOnly('apps');
+  }
+
+  // Link to another site carries the sign-in in the link's #fragment (never sent to a server).
+  function renderTiles() {
+    var token = read(TOKEN);
+    $('tiles').innerHTML = cfg.apps.map(function (a) {
+      var href = a.url;
+      if (a.crossSite) href = a.url + '#rltoken=' + encodeURIComponent(token);
+      return '<a class="tile" href="' + esc(href) + '"><div class="dot">' + esc(a.name.charAt(0)) + '</div>' +
+        '<div><b>' + esc(a.name) + '</b><span>' + esc(a.desc) + '</span></div></a>';
+    }).join('');
+  }
+
+  function checkStoredSession() {
+    var token = read(TOKEN);
+    if (!token) { showOnly('signin'); return; }
+    post('/api/check', {}, token).then(function (r) {
+      if (r.ok) { signedIn(r.agent); }
+      else { store(TOKEN, null); store(AGENT, null); showOnly('signin'); $('signErr').textContent = MSG.signed_out; }
+    });
+  }
+
+  $('btnSignIn').onclick = function () {
+    $('signErr').textContent = '';
+    var btn = this; btn.disabled = true;
+    var data = { phone: $('phone').value, email: $('email').value, secret: $('secret').value.trim() };
+    post('/api/login', data).then(function (r) {
+      btn.disabled = false;
+      if (r.ok && r.next === 'set_pin') { pendingSecret = { phone: data.phone, email: data.email, code: data.secret }; showOnly('setpin'); return; }
+      if (r.ok && r.token) { store(TOKEN, r.token); signedIn(r.agent); return; }
+      $('signErr').textContent = MSG[r.error] || 'Could not sign in. 无法登入。';
+      if (r.error === 'wrong' && r.left != null) $('signErr').textContent += ' (' + r.left + ' tries left 次)';
+    });
+  };
+
+  $('btnSetPin').onclick = function () {
+    $('pinErr').textContent = '';
+    var a = $('pin1').value.trim(), b = $('pin2').value.trim();
+    if (a !== b) { $('pinErr').textContent = 'The two PINs are not the same. 两次 PIN 不一样。'; return; }
+    var btn = this; btn.disabled = true;
+    post('/api/set-pin', { phone: pendingSecret.phone, email: pendingSecret.email, code: pendingSecret.code, pin: a }).then(function (r) {
+      btn.disabled = false;
+      if (r.ok && r.token) { pendingSecret = null; $('pin1').value = ''; $('pin2').value = ''; store(TOKEN, r.token); signedIn(r.agent); return; }
+      $('pinErr').textContent = MSG[r.error] || 'Could not save PIN. 无法保存。';
+    });
+  };
+
+  $('btnSignOut').onclick = function () {
+    post('/api/logout', {}, read(TOKEN)).then(function () {
+      store(TOKEN, null); store(AGENT, null);
+      $('secret').value = '';
+      showOnly('signin');
+    });
+  };
+
+  // Apps on the same site can read the sign-in from shared storage (see rl-shared.js).
+  checkStoredSession();
+})();
+</script>
+</body>
+</html>
