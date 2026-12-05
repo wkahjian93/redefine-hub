@@ -35,6 +35,56 @@
   .tile b { display:block; font-size:17px; }
   .tile span { color:var(--mute); font-size:14px; }
   .row { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+
+  /* ===== iPhone feel: depth + motion =====
+     One easing family like iOS: --ease (quick out, soft landing) and --spring (tiny overshoot).
+     3D from layered shadows (tight contact + soft far) and a thin top highlight. No blur anywhere (the header is not sticky).
+     JS side (script below): screen changes use View Transitions, app tiles rise in on first show. Reduced motion turns it all off. */
+  :root { --ease: cubic-bezier(.32,.72,0,1); --spring: cubic-bezier(.34,1.36,.64,1);
+    --sh1: 0 1px 1px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.05), 0 10px 24px -8px rgba(16,24,40,.10);
+    --sh2: 0 2px 4px rgba(16,24,40,.06), 0 12px 32px -6px rgba(16,24,40,.18);
+    --hi: inset 0 1px 0 rgba(255,255,255,.7); }
+  header { box-shadow: inset 0 -1px 0 rgba(255,255,255,.06), 0 6px 18px -10px rgba(0,0,0,.45); position: relative; z-index: 1; }
+  .card, .tile { box-shadow: var(--hi), var(--sh1); border-color: color-mix(in srgb, var(--line) 75%, transparent); }
+  .tile .dot { background: radial-gradient(120% 90% at 30% 20%, #3A4E78 0%, var(--navy) 60%, #111C33 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 -2px 4px rgba(0,0,0,.25), 0 2px 4px rgba(27,42,74,.25), 0 8px 16px -6px rgba(27,42,74,.45); }
+  button { background-image: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 4px rgba(27,42,74,.2), 0 8px 18px -8px rgba(27,42,74,.5); }
+  button.alt { background-image: none; box-shadow: var(--hi), 0 1px 2px rgba(16,24,40,.06); }
+  button:disabled { box-shadow: none; }
+  input { transition: border-color .2s var(--ease), box-shadow .2s var(--ease); box-shadow: inset 0 1px 2px rgba(16,24,40,.05); }
+  input:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(27,42,74,.12); }
+  /* press feedback: tap sinks a little and springs back */
+  button, .tile { transition: transform .35s var(--spring), opacity .2s, box-shadow .25s var(--ease), background-color .2s; }
+  button:active:not(:disabled) { transform: scale(.95); transition-duration: .08s; }
+  .tile:active { transform: scale(.98); transition-duration: .1s; }
+  .tile:active .dot { transform: scale(.94); }
+  .tile .dot { transition: transform .35s var(--spring); }
+  /* app tiles rise in when the list first shows (first 8 staggered) */
+  #tiles.enter > .tile { animation: rise .45s var(--ease) both; }
+  #tiles.enter > :nth-child(2) { animation-delay: .03s; } #tiles.enter > :nth-child(3) { animation-delay: .06s; } #tiles.enter > :nth-child(4) { animation-delay: .09s; }
+  #tiles.enter > :nth-child(5) { animation-delay: .12s; } #tiles.enter > :nth-child(6) { animation-delay: .15s; } #tiles.enter > :nth-child(7) { animation-delay: .18s; }
+  #tiles.enter > :nth-child(n+8) { animation-delay: .21s; }
+  @keyframes rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+  /* screen change (View Transitions; browsers without it switch instantly). The header stays; the page below slides or fades. */
+  header { view-transition-name: hdr; }
+  ::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--ease); }
+  html[data-nav=push]::view-transition-old(root) { animation: .42s var(--ease) both vt-out-l; }
+  html[data-nav=push]::view-transition-new(root) { animation: .42s var(--ease) both vt-in-r; }
+  html[data-nav=back]::view-transition-old(root) { animation: .42s var(--ease) both vt-out-r; z-index: 2; }
+  html[data-nav=back]::view-transition-new(root) { animation: .42s var(--ease) both vt-in-l; }
+  html[data-nav=fade]::view-transition-old(root) { animation: .2s ease-out both vt-fade-out; }
+  html[data-nav=fade]::view-transition-new(root) { animation: .28s var(--ease) both vt-fade-in; }
+  @keyframes vt-in-r { from { transform: translateX(100%); box-shadow: -12px 0 30px rgba(0,0,0,.18); } to { box-shadow: -12px 0 30px rgba(0,0,0,0); } }
+  @keyframes vt-out-l { to { transform: translateX(-28%); filter: brightness(.82); } }
+  @keyframes vt-out-r { to { transform: translateX(100%); } }
+  @keyframes vt-in-l { from { transform: translateX(-28%); filter: brightness(.82); } }
+  @keyframes vt-fade-out { to { opacity: 0; } }
+  @keyframes vt-fade-in { from { opacity: 0; transform: scale(.985); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -115,9 +165,25 @@
     signed_out: 'Please sign in again. 请重新登入。'
   };
 
+  // iPhone feel: sign-in -> choose PIN pushes in from the right, sign out slides back, other changes cross-fade
+  var shown = '';
+  function reducedMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function showOnly(id) {
-    ['signin', 'setpin', 'apps'].forEach(function (s) { $(s).classList.toggle('hide', s !== id); });
+    var from = shown; shown = id;
+    var kind = !from || from === id ? '' : id === 'setpin' ? 'push' : id === 'signin' ? 'back' : 'fade';
+    var swap = function () {
+      ['signin', 'setpin', 'apps'].forEach(function (s) { $(s).classList.toggle('hide', s !== id); });
+      if (id === 'apps' && from !== 'apps' && !reducedMotion()) { var t = $('tiles'); t.classList.remove('enter'); t.offsetWidth; t.classList.add('enter'); }
+    };
+    if (!kind || !document.startViewTransition || reducedMotion() || document.hidden) return swap();
+    var de = document.documentElement; de.dataset.nav = kind;
+    try {
+      var vt = document.startViewTransition(swap);
+      vt.ready.catch(function () {}); vt.updateCallbackDone.catch(function () {});
+      vt.finished.then(function () { if (de.dataset.nav === kind) delete de.dataset.nav; }, function () { delete de.dataset.nav; });
+    } catch (e) { delete de.dataset.nav; swap(); }
   }
+  document.addEventListener('touchstart', function () {}, { passive: true });   // lets iPhone show the press-down look (:active)
 
   // "WONG KAH JIAN" -> "Wong Kah Jian"; a name typed with care stays as it is
   function nice(v) {
